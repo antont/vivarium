@@ -11,16 +11,9 @@ wasm-bindgen = "0.2"
 
 [dependencies.bevy]
 version = "0.20.1"
-features = ["webgl2", "wav"]
-
-[dependencies.bevy_asset]
-version = "0.20.1"
-
-[dependencies.bevy_audio]
-version = "0.20.1"
-
-[dependencies.bevy_mesh]
-version = "0.20.1"
+# The default features without 2D rendering and Ogg audio, which nothing here uses
+default-features = false
+features = ["3d", "ui", "bevy_audio", "wav"]
 
 [profile.dev]
 opt-level = 1

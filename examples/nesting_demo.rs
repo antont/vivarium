@@ -9,13 +9,16 @@
 //! Uses VivariumPlugin for all simulation systems — same behavior as main app.
 
 use bevy::prelude::*;
+use bevy::time::common_conditions::on_timer;
+use std::time::Duration;
 use bevy::ecs::message::MessageWriter;
 use vivarium::components::*;
 use vivarium::config::{Colors, Config, SimScale};
 use vivarium::lsystem_tree::spawn_tree;
 use vivarium::nav_graph::NavGraph;
 use vivarium::orbit_camera::OrbitCamera;
-use vivarium::VivariumPlugin;
+use vivarium::stage::{corner_text, ground, sun};
+use vivarium::{VivariumPlugin, VivariumSystems};
 
 fn main() {
     App::new()
@@ -26,8 +29,8 @@ fn main() {
         .add_systems(Update, (
             auto_feed_system,
             status_text_system,
-            log_state_system,
-        ))
+            log_state_system.run_if(on_timer(Duration::from_secs(2))),
+        ).chain_weak().in_set(VivariumSystems::Present))
         .run();
 }
 
@@ -39,38 +42,20 @@ fn setup(
 ) {
     let half = scale.size(Config::WORLD_HALF_SIZE);
 
-    // Camera — closer orbit
-    commands.spawn((
-        Camera3d::default(),
-        Transform::default(),
+    commands.spawn_scene_list(bsn_list! {
+        Camera3d
         OrbitCamera {
             radius: 150.0,
             pitch: 0.6,
-            ..default()
-        },
-    ));
-
-    // Light
-    commands.spawn((
-        DirectionalLight {
-            illuminance: 10000.0,
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.5, 0.5, 0.0)),
-    ));
-
-    // Ground
-    let ground_size = half * 2.0;
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::new(Vec3::Y, Vec2::splat(ground_size / 2.0)))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Colors::GROUND,
-            perceptual_roughness: 1.0,
-            ..default()
-        })),
-        Transform::from_translation(Vec3::new(0.0, -half, 0.0)),
-    ));
+        }
+        --
+        @sun()
+        --
+        @ground(half)
+        --
+        @corner_text("", 18.0)
+        StatusText
+    });
 
     // One tree
     let mut nav_graph = NavGraph::new();
@@ -79,25 +64,11 @@ fn setup(
     nav_graph.build_ground_nodes(half);
     commands.insert_resource(nav_graph);
 
-    // 2 birds (logic only — visuals added by bird_visual_system)
+    // 2 birds (logic only — observers in VivariumPlugin add the visuals)
     commands.spawn((
         Bird,
         Transform::from_translation(Vec3::new(10.0, -10.0, 10.0)),
         Velocity(Vec3::new(1.0, 0.0, 0.0).normalize() * Config::BIRD_SPEED),
-        Predator {
-            sight_range: Config::BIRD_SIGHT_RANGE,
-            sight_half_angle: Config::BIRD_SIGHT_HALF_ANGLE,
-        },
-        Flocking {
-            separation_weight: Config::SEPARATION_WEIGHT,
-            alignment_weight: Config::ALIGNMENT_WEIGHT,
-            cohesion_weight: Config::COHESION_WEIGHT,
-        },
-        HuntState::default(),
-        BirdNestingState::default(),
-        Wander { strength: Config::BIRD_WANDER_STRENGTH },
-        BoundaryWrap,
-        Visibility::default(),
         AutoFeedTimer(0.0),
     ));
 
@@ -105,35 +76,7 @@ fn setup(
         Bird,
         Transform::from_translation(Vec3::new(-20.0, 0.0, -15.0)),
         Velocity(Vec3::new(-1.0, 0.0, 1.0).normalize() * Config::BIRD_SPEED),
-        Predator {
-            sight_range: Config::BIRD_SIGHT_RANGE,
-            sight_half_angle: Config::BIRD_SIGHT_HALF_ANGLE,
-        },
-        Flocking {
-            separation_weight: Config::SEPARATION_WEIGHT,
-            alignment_weight: Config::ALIGNMENT_WEIGHT,
-            cohesion_weight: Config::COHESION_WEIGHT,
-        },
-        HuntState::default(),
-        BirdNestingState::default(),
-        Wander { strength: Config::BIRD_WANDER_STRENGTH },
-        BoundaryWrap,
-        Visibility::default(),
         AutoFeedTimer(1.5),
-    ));
-
-    // Status text
-    commands.spawn((
-        Text::new("Nesting Demo\n1: overview | Watch birds eat, nest, hatch"),
-        TextFont { font_size: FontSize::Px(18.0), ..default() },
-        TextColor(Color::srgb(0.2, 0.2, 0.2)),
-        Node {
-            position_type: PositionType::Absolute,
-            top: Val::Px(10.0),
-            left: Val::Px(10.0),
-            ..default()
-        },
-        StatusText,
     ));
 
     info!("[nesting_demo] Setup complete: 2 birds (auto-fed), 1 tree");
@@ -170,7 +113,7 @@ fn auto_feed_system(
     }
 }
 
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 struct StatusText;
 
 /// Log lifecycle transitions periodically for observability.
@@ -178,14 +121,7 @@ fn log_state_system(
     birds: Query<(Entity, &BirdNestingState), With<Bird>>,
     nests: Query<&Nest>,
     hatchlings: Query<&Hatchling>,
-    time: Res<Time>,
 ) {
-    // Log every ~2 seconds
-    let t = time.elapsed_secs();
-    if (t * 10.0) as u32 % 20 != 0 {
-        return;
-    }
-
     for (entity, nesting) in &birds {
         let phase = match nesting.phase {
             BirdLifecycle::Hunting => "Hunting",
@@ -217,10 +153,8 @@ fn status_text_system(
     birds: Query<&BirdNestingState, With<Bird>>,
     nests: Query<&Nest>,
     hatchlings: Query<&Hatchling>,
-    mut text_q: Query<&mut Text, With<StatusText>>,
+    mut text: Single<&mut Text, With<StatusText>>,
 ) {
-    let Ok(mut text) = text_q.single_mut() else { return };
-
     let mut lines = vec!["Nesting Demo (auto-fed)".to_string()];
 
     for (i, nesting) in birds.iter().enumerate() {
@@ -238,5 +172,5 @@ fn status_text_system(
 
     lines.push(format!("Nests: {}  Hatchlings: {}", nests.iter().count(), hatchlings.iter().count()));
 
-    **text = lines.join("\n");
+    text.set_if_neq(Text(lines.join("\n")));
 }

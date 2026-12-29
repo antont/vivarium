@@ -36,25 +36,23 @@ cargo run --example predation_demo   # squirrel vs hatchling, parent bird defens
 
 ## Architecture
 
-ECS composition with logic/visual separation — spawn systems create logic-only entities, reactive visual systems in `VivariumPlugin` auto-dress them with meshes:
+ECS composition with logic/visual separation. Spawn an animal with its marker component, a `Transform` and a `Velocity`: required components fill in the rest, and observers in `VivariumPlugin` give it meshes. The light, ground and on-screen text are BSN scenes (`src/stage.rs`, `src/wind.rs`).
+
+Each frame runs these steps in order (`VivariumSystems` in `src/lib.rs`):
 
 ```
-wind_update
-rebuild_spatial_index
-    |
-brownian_motion  ||  swarm_cohesion  ||  flocking    (parallel)
-    |
-hunt_system → bird_fly_to_target → movement → eating
-    |
-bird_lifecycle → hatchling_alert
-    |
-boundary_force (PostUpdate)
+Sense      wind_update, rebuild_spatial_index
+Steer      brownian_motion, swarm_cohesion, flocking, hunt, bird_fly_to_target
+Move       movement, boundary_force, face_velocity, wind_tree
+React      eating, bird_lifecycle, hatchling_alert
+Squirrels  hatchling_detection, behavior, movement, flee
+Present    camera, sound, on-screen text
+```
 
-Visual systems (parallel):
-  bird_visual, insect_visual, squirrel_visual, nest_visual, hatchling_visual
+Systems that touch the same data run in the order listed, and the rest may run in parallel (`chain_weak`). A test fails if a new system has no defined order. To see the names of the systems it reports, run:
 
-Squirrel systems (parallel):
-  hatchling_detection, behavior, movement, flee
+```bash
+cargo test --features bevy/debug --test app_structure_tests
 ```
 
 3D spatial index (HashMap grid with 27-cell neighborhood queries) enables efficient neighbor lookups. L-system trees provide navigation graphs for squirrel pathfinding.

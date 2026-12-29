@@ -68,7 +68,9 @@ pub fn spawn_tree(
     });
 
     // Root anchor entity at tree base
-    let root = commands.spawn(Transform::from_translation(position)).id();
+    let root = commands
+        .spawn((Transform::from_translation(position), Visibility::default()))
+        .id();
 
     // Nav node at tree base
     let base_nav = nav_graph.add_node(position, NavNodeKind::TreeBase);
@@ -131,11 +133,10 @@ pub fn spawn_tree(
 
                 // Tip entity
                 let tip = commands
-                    .spawn(Transform::from_translation(Vec3::new(
-                        0.0,
-                        segment_length,
-                        0.0,
-                    )))
+                    .spawn((
+                        Transform::from_xyz(0.0, segment_length, 0.0),
+                        Visibility::default(),
+                    ))
                     .id();
                 commands.entity(segment).add_child(tip);
 

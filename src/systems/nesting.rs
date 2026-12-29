@@ -5,38 +5,6 @@ use crate::components::*;
 use crate::config::Config;
 use crate::nav_graph::{NavGraph, NavNodeKind};
 
-/// Spawn visual meshes for nests that don't have one yet.
-pub fn nest_visual_system(
-    mut commands: Commands,
-    nests: Query<Entity, (With<Nest>, Without<NestVisual>)>,
-    shared: Res<SharedMeshes>,
-) {
-    for entity in &nests {
-        let mesh = commands.spawn((
-            Mesh3d(shared.nest_mesh.clone()),
-            MeshMaterial3d(shared.nest_material.clone()),
-            Transform::default(),
-        )).id();
-        commands.entity(entity).insert(NestVisual).add_child(mesh);
-    }
-}
-
-/// Spawn visual meshes for hatchlings that don't have one yet.
-pub fn hatchling_visual_system(
-    mut commands: Commands,
-    hatchlings: Query<Entity, (With<Hatchling>, Without<HatchlingVisual>)>,
-    shared: Res<SharedMeshes>,
-) {
-    for entity in &hatchlings {
-        let mesh = commands.spawn((
-            Mesh3d(shared.hatchling_mesh.clone()),
-            MeshMaterial3d(shared.hatchling_material.clone()),
-            Transform::from_translation(Vec3::new(0.0, 1.5, 0.0)),
-        )).id();
-        commands.entity(entity).insert(HatchlingVisual).add_child(mesh);
-    }
-}
-
 /// Bird lifecycle state machine — reacts to InsectEaten events and manages transitions.
 pub fn bird_lifecycle_system(
     mut commands: Commands,

@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use bevy::render::render_resource::PrimitiveTopology;
-use bevy_asset::RenderAssetUsages;
-use bevy_mesh::Indices;
+use bevy::asset::RenderAssetUsages;
+use bevy::mesh::Indices;
 
 /// Build a simple bird mesh: elongated body + swept wings + pointed beak + tail fan.
 /// The bird points along +Y (head/beak at top, tail at bottom).

@@ -1,6 +1,7 @@
 use bevy::ecs::message::{Message, MessageReader};
 use bevy::prelude::*;
-use bevy_audio::{AudioPlayer, AudioSource, PlaybackMode, PlaybackSettings, SpatialListener, SpatialScale};
+use bevy::audio::{PlaybackMode, SpatialScale};
+use crate::VivariumSystems;
 use crate::config::{Config, SimScale};
 
 const SAMPLE_RATE: u32 = 44100;
@@ -126,7 +127,8 @@ impl Plugin for VivariumAudioPlugin {
             .add_message::<BirdDiveEvent>()
             .add_message::<SquirrelAlertEvent>()
             .add_systems(Startup, init_audio)
-            .add_systems(Update, (attach_listener, play_audio_events));
+            .add_observer(attach_listener)
+            .add_systems(Update, play_audio_events.in_set(VivariumSystems::Present));
     }
 }
 
@@ -147,14 +149,14 @@ fn init_audio(mut commands: Commands, mut assets: ResMut<Assets<AudioSource>>) {
     });
 }
 
-/// Hear from the camera. Runs every frame because the camera may be spawned after startup.
+/// Hear from the first camera, whenever the app spawns it.
 fn attach_listener(
+    camera: On<Add<Camera3d>>,
     mut commands: Commands,
-    cameras: Query<Entity, With<Camera3d>>,
     listeners: Query<(), With<SpatialListener>>,
 ) {
-    if listeners.is_empty() && let Some(camera) = cameras.iter().next() {
-        commands.entity(camera).insert(SpatialListener::default());
+    if listeners.is_empty() {
+        commands.entity(camera.entity).insert(SpatialListener::default());
     }
 }
 
