@@ -1,10 +1,13 @@
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use vivarium::components::*;
-use vivarium::config::Config;
+use vivarium::config::{Config, SimScale};
 use vivarium::nav_graph::{NavGraph, NavNodeKind};
 use vivarium::spatial::SpatialIndex;
-use vivarium::squirrel::{squirrel_behavior_system, squirrel_hatchling_detection_system, squirrel_flee_system};
+use vivarium::squirrel::{
+    squirrel_behavior_system, squirrel_flee_system, squirrel_hatchling_detection_system,
+    squirrel_movement_system,
+};
 use vivarium::wind::Wind;
 
 fn test_app() -> App {
@@ -15,6 +18,7 @@ fn test_app() -> App {
     ));
     app.insert_resource(SpatialIndex::new(Config::SPATIAL_CELL_SIZE));
     app.insert_resource(Wind::default());
+    app.insert_resource(SimScale(1.0));
     app
 }
 
@@ -194,4 +198,53 @@ fn squirrel_returns_to_idle_after_fleeing() {
 
     let state = app.world().get::<SquirrelState>(squirrel).unwrap();
     assert_eq!(state.phase, SquirrelPhase::Idle, "Squirrel should return to idle after fleeing");
+}
+
+/// A squirrel that reaches an undefended nest should wander off and later hunt again.
+#[test]
+fn squirrel_hunts_again_after_reaching_undefended_nest() {
+    let mut app = test_app();
+    app.insert_resource(test_nav_graph());
+    app.add_systems(
+        Update,
+        (
+            squirrel_hatchling_detection_system,
+            squirrel_behavior_system,
+            squirrel_movement_system,
+            squirrel_flee_system,
+        )
+            .chain(),
+    );
+
+    let nest_pos = Vec3::new(0.0, -190.0, 0.0);
+    app.world_mut().spawn((
+        Hatchling {
+            nest: Entity::from_bits(999),
+            parent_bird: Entity::from_bits(999),
+            alert: false,
+        },
+        Transform::from_translation(nest_pos),
+    ));
+    let squirrel = app.world_mut().spawn((
+        Squirrel,
+        SquirrelState::default(),
+        Transform::from_translation(Vec3::new(30.0, -200.0, 0.0)),
+    )).id();
+
+    // 5 simulated minutes is dozens of idle/wander cycles, so random targets don't matter
+    let mut hunts = 0;
+    let mut was_hunting = false;
+    for _ in 0..(5 * 60 * 60) {
+        app.update();
+        let hunting =
+            app.world().get::<SquirrelState>(squirrel).unwrap().phase == SquirrelPhase::Hunting;
+        if hunting && !was_hunting {
+            hunts += 1;
+        }
+        was_hunting = hunting;
+        if hunts == 2 {
+            return;
+        }
+    }
+    panic!("Squirrel should hunt again after its first hunt, but hunted {hunts} time(s)");
 }

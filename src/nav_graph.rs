@@ -74,8 +74,8 @@ impl NavGraph {
     }
 
     /// Build a sparse grid of ground nodes and connect them.
-    pub fn build_ground_nodes(&mut self) {
-        let half = Config::WORLD_HALF_SIZE;
+    /// `half` is the scaled world half size; the ground is at `y = -half`.
+    pub fn build_ground_nodes(&mut self, half: f32) {
         let spacing = Config::NAV_GROUND_SPACING;
         let ground_y = -half;
 

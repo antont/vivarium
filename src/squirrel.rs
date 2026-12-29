@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use rand::Rng;
 use crate::components::{BirdNestingState, Bird, Hatchling, Squirrel, SquirrelIndex, SquirrelPhase, SquirrelState, SquirrelTarget};
-use crate::config::Config;
+use crate::config::{Config, SimScale};
 use crate::nav_graph::{NavGraph, NavNodeKind};
 
 /// Spawn a squirrel at a given position (logic only — visual added by squirrel_visual_system).
@@ -23,14 +23,15 @@ pub fn spawn_squirrel(
 
 /// Squirrel behavior: pick targets and manage state transitions.
 pub fn squirrel_behavior_system(
+    mut commands: Commands,
     time: Res<Time>,
     nav: Res<NavGraph>,
-    mut squirrels: Query<(&Transform, &mut SquirrelState), With<Squirrel>>,
+    mut squirrels: Query<(Entity, &Transform, &mut SquirrelState), With<Squirrel>>,
 ) {
     let dt = time.delta_secs();
     let mut rng = rand::rng();
 
-    for (transform, mut state) in &mut squirrels {
+    for (sq_entity, transform, mut state) in &mut squirrels {
         match state.phase {
             SquirrelPhase::Idle => {
                 state.timer -= dt;
@@ -53,6 +54,9 @@ pub fn squirrel_behavior_system(
                             state.path_index = 0;
                             state.progress = 0.0;
                             state.phase = SquirrelPhase::Moving;
+                            // Any hunt is over once it wanders off, so it can hunt again.
+                            // Kept while resting at the nest, or it would re-target at once.
+                            commands.entity(sq_entity).remove::<SquirrelTarget>();
                         }
                     } else {
                         // No path found, try again soon
@@ -240,11 +244,12 @@ fn fallback_perpendicular(axis_dir: Vec3) -> Vec3 {
 pub fn squirrel_movement_system(
     time: Res<Time>,
     nav: Res<NavGraph>,
+    scale: Res<SimScale>,
     global_transforms: Query<&GlobalTransform>,
     mut squirrels: Query<(&mut Transform, &mut SquirrelState), With<Squirrel>>,
 ) {
     let dt = time.delta_secs();
-    let ground_y = -Config::WORLD_HALF_SIZE;
+    let ground_y = -scale.size(Config::WORLD_HALF_SIZE);
 
     for (mut transform, mut state) in &mut squirrels {
         let is_moving = matches!(state.phase, SquirrelPhase::Moving | SquirrelPhase::Hunting | SquirrelPhase::Fleeing);
