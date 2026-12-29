@@ -56,7 +56,7 @@ fn setup(
     commands.spawn((
         DirectionalLight {
             illuminance: 10000.0,
-            shadows_enabled: false,
+            shadow_maps_enabled: false,
             ..default()
         },
         Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.5, 0.5, 0.0)),
@@ -80,7 +80,7 @@ fn setup(
     spawn_tree(&mut commands, &mut meshes, &mut materials, &mut nav_graph, Vec3::new(0.0, ground_y, 0.0), 1.0);
     spawn_tree(&mut commands, &mut meshes, &mut materials, &mut nav_graph, Vec3::new(-80.0, ground_y, 60.0), 0.8);
     spawn_tree(&mut commands, &mut meshes, &mut materials, &mut nav_graph, Vec3::new(50.0, ground_y, -70.0), 1.2);
-    nav_graph.build_ground_nodes();
+    nav_graph.build_ground_nodes(half);
 
     // Spawn squirrels near tree bases, slightly above ground
     let tree_bases = [(-10.0, 10.0), (-90.0, 70.0), (40.0, -60.0)];
@@ -162,7 +162,7 @@ struct StatusText;
 fn setup_status_ui(mut commands: Commands) {
     commands.spawn((
         Text::new(""),
-        TextFont { font_size: 14.0, ..default() },
+        TextFont { font_size: FontSize::Px(14.0), ..default() },
         TextColor(Color::srgb(0.15, 0.15, 0.15)),
         Node {
             position_type: PositionType::Absolute,
