@@ -15,6 +15,7 @@ fn test_app() -> App {
     ));
     app.insert_resource(SpatialIndex::new(Config::SPATIAL_CELL_SIZE));
     app.insert_resource(Wind::default());
+    app.add_message::<vivarium::audio::SquirrelAlertEvent>();
     app
 }
 

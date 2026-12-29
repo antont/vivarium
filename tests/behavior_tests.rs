@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use vivarium::components::*;
 use vivarium::config::Config;
+use vivarium::audio::{BirdCallEvent, BirdDiveEvent};
 use vivarium::spatial::SpatialIndex;
 use vivarium::systems::hunt::hunt_system;
 use vivarium::systems::spatial_update::rebuild_spatial_index;
@@ -16,6 +17,8 @@ fn test_app() -> App {
     ));
     app.insert_resource(SpatialIndex::new(Config::SPATIAL_CELL_SIZE));
     app.insert_resource(Wind::default());
+    app.add_message::<BirdCallEvent>();
+    app.add_message::<BirdDiveEvent>();
     app
 }
 
