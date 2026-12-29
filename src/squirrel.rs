@@ -6,7 +6,7 @@ use crate::components::{BirdNestingState, Bird, Hatchling, Nest, Squirrel, Squir
 use crate::config::{Config, SimScale};
 use crate::nav_graph::{NavGraph, NavNodeKind};
 
-/// Spawn a squirrel at a given position (logic only — visual added by squirrel_visual_system).
+/// Spawn a squirrel at a given position (logic only — dress_squirrel adds the visuals).
 pub fn spawn_squirrel(
     commands: &mut Commands,
     position: Vec3,
@@ -16,9 +16,7 @@ pub fn spawn_squirrel(
         .spawn((
             Squirrel,
             SquirrelIndex(index),
-            SquirrelState::default(),
             Transform::from_translation(position),
-            Visibility::default(),
         ))
         .id()
 }

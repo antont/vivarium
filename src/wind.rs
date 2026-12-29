@@ -4,7 +4,7 @@ use crate::components::{BaseLocalRotation, TreeSegment};
 use crate::config::Config;
 
 /// Marker for the wind indicator UI text.
-#[derive(Component)]
+#[derive(Component, Default, Clone)]
 pub struct WindIndicator;
 
 #[derive(Resource)]
@@ -79,35 +79,26 @@ pub fn wind_tree_system(
     }
 }
 
-pub fn setup_wind_indicator(mut commands: Commands) {
-    // Container node in top-right corner
-    commands
-        .spawn(Node {
+/// Wind text in the top right corner.
+pub fn wind_indicator() -> impl Scene {
+    bsn! {
+        Node {
             position_type: PositionType::Absolute,
-            right: Val::Px(16.0),
-            top: Val::Px(16.0),
+            right: px(16),
+            top: px(16),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::End,
-            ..default()
-        })
-        .with_children(|parent| {
-            parent.spawn((
-                Text::new("Wind: --"),
-                TextFont {
-                    font_size: FontSize::Px(20.0),
-                    ..default()
-                },
-                TextColor(css::WHITE.into()),
-                WindIndicator,
-            ));
-        });
+        }
+        Children [
+            Text("Wind: --")
+            TextFont { font_size: px(20) }
+            TextColor(css::WHITE)
+            WindIndicator
+        ]
+    }
 }
 
-pub fn wind_indicator_system(wind: Res<Wind>, mut query: Query<&mut Text, With<WindIndicator>>) {
-    let Ok(mut text) = query.single_mut() else {
-        return;
-    };
-
+pub fn wind_indicator_system(wind: Res<Wind>, mut text: Single<&mut Text, With<WindIndicator>>) {
     // Cardinal direction from wind horizontal angle
     let dir = wind.direction;
     let angle = dir.z.atan2(dir.x); // radians, 0 = +X (East)
@@ -127,5 +118,6 @@ pub fn wind_indicator_system(wind: Res<Wind>, mut query: Query<&mut Text, With<W
     let bars = ((wind.strength / Config::WIND_MAX_STRENGTH) * 5.0).round() as usize;
     let bar_str: String = "|".repeat(bars);
 
-    **text = format!("Wind: {} {:.0} {}", cardinal, wind.strength, bar_str);
+    // Only touch the text when it differs: a changed Text is laid out again
+    text.set_if_neq(Text(format!("Wind: {} {:.0} {}", cardinal, wind.strength, bar_str)));
 }

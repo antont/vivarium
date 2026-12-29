@@ -1,15 +1,23 @@
 use bevy::prelude::*;
+use crate::config::Config;
 
-/// Marker for insect entities.
-#[derive(Component, Default)]
+/// Marker for insect entities. Brings the rest of an insect with it; spawn it with a
+/// `Transform` and `Velocity` to place it.
+#[derive(Component, Default, Clone)]
+#[require(Transform, Visibility, Velocity, BrownianMotion, SwarmCohesion, BoundaryWrap)]
 pub struct Insect;
 
-/// Marker for bird entities.
-#[derive(Component, Default)]
+/// Marker for bird entities. Brings the rest of a bird with it; spawn it with a
+/// `Transform` and `Velocity` to place it.
+#[derive(Component, Default, Clone)]
+#[require(
+    Transform, Visibility, Velocity, Predator, Flocking, HuntState, BirdNestingState, Wander,
+    BoundaryWrap
+)]
 pub struct Bird;
 
 /// 3D velocity vector.
-#[derive(Component)]
+#[derive(Component, Default)]
 pub struct Velocity(pub Vec3);
 
 /// Drives Brownian motion wandering behavior.
@@ -18,11 +26,26 @@ pub struct BrownianMotion {
     pub wander_strength: f32,
 }
 
+impl Default for BrownianMotion {
+    fn default() -> Self {
+        Self { wander_strength: Config::INSECT_WANDER_STRENGTH }
+    }
+}
+
 /// Cone-of-sight predator detection.
 #[derive(Component)]
 pub struct Predator {
     pub sight_range: f32,
     pub sight_half_angle: f32,
+}
+
+impl Default for Predator {
+    fn default() -> Self {
+        Self {
+            sight_range: Config::BIRD_SIGHT_RANGE,
+            sight_half_angle: Config::BIRD_SIGHT_HALF_ANGLE,
+        }
+    }
 }
 
 /// Boids flocking behavior parameters.
@@ -33,8 +56,18 @@ pub struct Flocking {
     pub cohesion_weight: f32,
 }
 
+impl Default for Flocking {
+    fn default() -> Self {
+        Self {
+            separation_weight: Config::SEPARATION_WEIGHT,
+            alignment_weight: Config::ALIGNMENT_WEIGHT,
+            cohesion_weight: Config::COHESION_WEIGHT,
+        }
+    }
+}
+
 /// Marker: entity wraps at world boundaries.
-#[derive(Component)]
+#[derive(Component, Default)]
 pub struct BoundaryWrap;
 
 /// Swarm cohesion: steers toward nearby same-type entities.
@@ -42,6 +75,12 @@ pub struct BoundaryWrap;
 pub struct SwarmCohesion {
     pub radius: f32,
     pub weight: f32,
+}
+
+impl Default for SwarmCohesion {
+    fn default() -> Self {
+        Self { radius: Config::SWARM_COHESION_RADIUS, weight: Config::SWARM_COHESION_WEIGHT }
+    }
 }
 
 /// Bird hunting state machine.
@@ -75,8 +114,15 @@ pub struct Wander {
     pub strength: f32,
 }
 
+impl Default for Wander {
+    fn default() -> Self {
+        Self { strength: Config::BIRD_WANDER_STRENGTH }
+    }
+}
+
 /// Marker for tree segment entities affected by wind.
 #[derive(Component)]
+#[require(Transform, Visibility)]
 pub struct TreeSegment;
 
 /// Stores the spawn-time local rotation so wind tilt can be added on top.
@@ -118,6 +164,7 @@ impl Default for BirdNestingState {
 
 /// A nest on a tree branch.
 #[derive(Component)]
+#[require(Transform, Visibility)]
 pub struct Nest {
     pub parent_bird: Entity,
     pub nav_node: usize,
@@ -127,6 +174,7 @@ pub struct Nest {
 
 /// A baby bird that stays at its nest.
 #[derive(Component)]
+#[require(Transform, Visibility)]
 pub struct Hatchling {
     pub nest: Entity,
     pub parent_bird: Entity,
@@ -141,6 +189,7 @@ pub struct InsectEaten {
 
 /// Marker for squirrel entities.
 #[derive(Component)]
+#[require(Transform, Visibility, SquirrelState)]
 pub struct Squirrel;
 
 /// Identifies which squirrel this is (0, 1, 2, …) for focus cameras.
@@ -172,18 +221,6 @@ pub enum SquirrelPhase {
     Hunting,  // navigating toward a hatchling
     Fleeing,  // parent arrived, running away
 }
-
-// Visual markers — presence means the auto-dress system already added meshes.
-#[derive(Component)]
-pub struct BirdVisual;
-#[derive(Component)]
-pub struct InsectVisual;
-#[derive(Component)]
-pub struct SquirrelVisual;
-#[derive(Component)]
-pub struct NestVisual;
-#[derive(Component)]
-pub struct HatchlingVisual;
 
 /// Shared mesh and material handles for batched rendering.
 #[derive(Resource)]

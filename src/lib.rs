@@ -7,6 +7,7 @@ pub mod nav_graph;
 pub mod orbit_camera;
 pub mod spatial;
 pub mod squirrel;
+pub mod stage;
 pub mod systems;
 pub mod wind;
 
@@ -20,6 +21,24 @@ use config::{Colors, Config};
 /// Add this plugin to any App (main, examples, tests) to get the full simulation.
 /// You still need to provide your own Startup system to spawn entities.
 pub struct VivariumPlugin;
+
+/// The steps of one simulation frame, in order. Within and between steps, systems that touch
+/// the same data run in the order listed; the rest may run in parallel (`chain_weak`).
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub enum VivariumSystems {
+    /// Update the wind and the index of who is where.
+    Sense,
+    /// Choose velocities.
+    Steer,
+    /// Apply velocities and wind to positions.
+    Move,
+    /// Eat, then advance nesting and hatchling alerts.
+    React,
+    /// Squirrels climb, hunt and flee.
+    Squirrels,
+    /// Camera, sound and on-screen text.
+    Present,
+}
 
 fn init_shared_meshes(
     mut commands: Commands,
@@ -74,129 +93,127 @@ fn init_shared_meshes(
 impl Plugin for VivariumPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(audio::VivariumAudioPlugin)
-            .add_systems(Startup, init_shared_meshes)
+            // Before Startup, where apps spawn the entities the observers below dress
+            .add_systems(PreStartup, init_shared_meshes)
             .insert_resource(spatial::SpatialIndex::new(Config::SPATIAL_CELL_SIZE))
             .insert_resource(wind::Wind::default())
             .insert_resource(orbit_camera::CameraMode::default())
             // init, not insert: keep a scale the app has already set
             .init_resource::<config::SimScale>()
             .add_message::<InsectEaten>()
-            .add_systems(
+            .add_observer(systems::visuals::dress_bird)
+            .add_observer(systems::visuals::dress_insect)
+            .add_observer(systems::visuals::dress_squirrel)
+            .add_observer(systems::visuals::dress_nest)
+            .add_observer(systems::visuals::dress_hatchling)
+            .configure_sets(
                 Update,
                 (
-                    wind::wind_update_system,
-                    systems::spatial_update::rebuild_spatial_index,
-                    systems::brownian::brownian_motion_system,
-                    systems::swarm_cohesion::swarm_cohesion_system,
-                    systems::flocking::flocking_system,
-                    systems::hunt::hunt_system,
-                    systems::nesting::bird_fly_to_target_system,
-                    systems::movement::movement_system,
-                    wind::wind_tree_system,
-                    systems::face_velocity::face_velocity_system,
-                    systems::eating::eating_system,
-                    // lifecycle reads InsectEaten events from eating
-                    systems::nesting::bird_lifecycle_system.after(systems::eating::eating_system),
-                    systems::nesting::hatchling_alert_system,
-                ),
+                    VivariumSystems::Sense,
+                    VivariumSystems::Steer,
+                    VivariumSystems::Move,
+                    VivariumSystems::React,
+                    VivariumSystems::Squirrels,
+                    VivariumSystems::Present,
+                )
+                    .chain_weak(),
             )
             .add_systems(
                 Update,
                 (
-                    orbit_camera::camera_mode_system,
-                    orbit_camera::orbit_camera_system,
-                    squirrel::squirrel_hatchling_detection_system,
-                    squirrel::squirrel_behavior_system,
-                    squirrel::squirrel_movement_system,
-                    squirrel::squirrel_flee_system,
-                    systems::nesting::nest_visual_system,
-                    systems::nesting::hatchling_visual_system,
-                    systems::visuals::bird_visual_system,
-                    systems::visuals::insect_visual_system,
-                    systems::visuals::squirrel_visual_system,
+                    (wind::wind_update_system, systems::spatial_update::rebuild_spatial_index)
+                        .chain_weak()
+                        .in_set(VivariumSystems::Sense),
+                    (
+                        systems::brownian::brownian_motion_system,
+                        systems::swarm_cohesion::swarm_cohesion_system,
+                        systems::flocking::flocking_system,
+                        systems::hunt::hunt_system,
+                        systems::nesting::bird_fly_to_target_system,
+                    )
+                        .chain_weak()
+                        .in_set(VivariumSystems::Steer),
+                    (
+                        systems::movement::movement_system,
+                        systems::boundary::boundary_force_system,
+                        systems::face_velocity::face_velocity_system,
+                        wind::wind_tree_system,
+                    )
+                        .chain_weak()
+                        .in_set(VivariumSystems::Move),
+                    (
+                        systems::eating::eating_system,
+                        systems::nesting::bird_lifecycle_system,
+                        systems::nesting::hatchling_alert_system,
+                    )
+                        .chain_weak()
+                        .in_set(VivariumSystems::React),
+                    (
+                        squirrel::squirrel_hatchling_detection_system,
+                        squirrel::squirrel_behavior_system,
+                        squirrel::squirrel_movement_system,
+                        squirrel::squirrel_flee_system,
+                    )
+                        .chain_weak()
+                        .in_set(VivariumSystems::Squirrels),
+                    (orbit_camera::camera_mode_system, orbit_camera::orbit_camera_system)
+                        .chain_weak()
+                        .in_set(VivariumSystems::Present),
                 ),
-            )
-            .add_systems(PostUpdate, systems::boundary::boundary_force_system);
+            );
     }
+}
+
+pub fn random_direction(rng: &mut impl Rng) -> Vec3 {
+    Vec3::new(
+        rng.random_range(-1.0..1.0),
+        rng.random_range(-1.0..1.0),
+        rng.random_range(-1.0..1.0),
+    )
+    .normalize_or_zero()
+}
+
+/// Random point in a cube that reaches `half` from its center.
+fn random_position(rng: &mut impl Rng, half: f32) -> Vec3 {
+    Vec3::new(
+        rng.random_range(-half..half),
+        rng.random_range(-half..half),
+        rng.random_range(-half..half),
+    )
+}
+
+/// An insect somewhere in the world, flying in a random direction.
+pub fn random_insect<R: Rng>(rng: &mut R, world_half: f32) -> impl Bundle + use<R> {
+    (
+        Insect,
+        Transform::from_translation(random_position(rng, world_half)),
+        Velocity(random_direction(rng) * Config::INSECT_SPEED),
+    )
+}
+
+/// A bird near the middle of the world, flying in a random direction.
+pub fn random_bird<R: Rng>(rng: &mut R, world_half: f32) -> impl Bundle + use<R> {
+    (
+        Bird,
+        Transform::from_translation(random_position(rng, world_half * 0.3)),
+        Velocity(random_direction(rng) * Config::BIRD_SPEED),
+    )
 }
 
 /// Spawn insect swarm entities. Returns the number spawned.
 pub fn spawn_insects(world: &mut World) -> usize {
     let mut rng = rand::rng();
-    let half = Config::WORLD_HALF_SIZE;
-
     for _ in 0..Config::INSECT_COUNT {
-        let position = Vec3::new(
-            rng.random_range(-half..half),
-            rng.random_range(-half..half),
-            rng.random_range(-half..half),
-        );
-        let direction = Vec3::new(
-            rng.random_range(-1.0..1.0),
-            rng.random_range(-1.0..1.0),
-            rng.random_range(-1.0..1.0),
-        )
-        .normalize_or_zero();
-
-        world.spawn((
-            Insect,
-            Transform::from_translation(position),
-            Velocity(direction * Config::INSECT_SPEED),
-            BrownianMotion {
-                wander_strength: Config::INSECT_WANDER_STRENGTH,
-            },
-            SwarmCohesion {
-                radius: Config::SWARM_COHESION_RADIUS,
-                weight: Config::SWARM_COHESION_WEIGHT,
-            },
-            BoundaryWrap,
-            Visibility::default(),
-        ));
+        world.spawn(random_insect(&mut rng, Config::WORLD_HALF_SIZE));
     }
-
     Config::INSECT_COUNT
 }
 
 /// Spawn bird entities. Returns the number spawned.
 pub fn spawn_birds(world: &mut World) -> usize {
     let mut rng = rand::rng();
-    let half = Config::WORLD_HALF_SIZE;
-
     for _ in 0..Config::BIRD_COUNT {
-        let position = Vec3::new(
-            rng.random_range(-half * 0.3..half * 0.3),
-            rng.random_range(-half * 0.3..half * 0.3),
-            rng.random_range(-half * 0.3..half * 0.3),
-        );
-        let direction = Vec3::new(
-            rng.random_range(-1.0..1.0),
-            rng.random_range(-1.0..1.0),
-            rng.random_range(-1.0..1.0),
-        )
-        .normalize_or_zero();
-
-        world.spawn((
-            Bird,
-            Transform::from_translation(position),
-            Velocity(direction * Config::BIRD_SPEED),
-            Predator {
-                sight_range: Config::BIRD_SIGHT_RANGE,
-                sight_half_angle: Config::BIRD_SIGHT_HALF_ANGLE,
-            },
-            Flocking {
-                separation_weight: Config::SEPARATION_WEIGHT,
-                alignment_weight: Config::ALIGNMENT_WEIGHT,
-                cohesion_weight: Config::COHESION_WEIGHT,
-            },
-            HuntState::default(),
-            BirdNestingState::default(),
-            Wander {
-                strength: Config::BIRD_WANDER_STRENGTH,
-            },
-            BoundaryWrap,
-            Visibility::default(),
-        ));
+        world.spawn(random_bird(&mut rng, Config::WORLD_HALF_SIZE));
     }
-
     Config::BIRD_COUNT
 }

@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use crate::components::{Squirrel, SquirrelIndex};
 
 /// Marker + state for the orbit camera.
-#[derive(Component)]
+#[derive(Component, Clone)]
 pub struct OrbitCamera {
     pub focus: Vec3,
     pub radius: f32,
