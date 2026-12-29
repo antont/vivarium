@@ -10,17 +10,17 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 wasm-bindgen = "0.2"
 
 [dependencies.bevy]
-version = "0.19.1"
+version = "0.20.1"
 features = ["webgl2", "wav"]
 
 [dependencies.bevy_asset]
-version = "0.19.1"
+version = "0.20.1"
 
 [dependencies.bevy_audio]
-version = "0.19.1"
+version = "0.20.1"
 
 [dependencies.bevy_mesh]
-version = "0.19.1"
+version = "0.20.1"
 
 [profile.dev]
 opt-level = 1

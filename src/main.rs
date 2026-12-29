@@ -47,7 +47,8 @@ fn setup(
     // Orbit camera
     commands.spawn((
         Camera3d::default(),
-        Tonemapping::None,
+        // Not None: since Bevy 0.20 that also skips dithering and shows color bands
+        Tonemapping::Linear,
         Transform::default(),
         OrbitCamera::default(),
     ));
