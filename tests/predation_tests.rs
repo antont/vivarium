@@ -217,9 +217,18 @@ fn squirrel_hunts_again_after_reaching_undefended_nest() {
     );
 
     let nest_pos = Vec3::new(0.0, -190.0, 0.0);
+    let nest = app.world_mut().spawn((
+        Nest {
+            parent_bird: Entity::from_bits(999),
+            nav_node: 4,
+            has_egg: false,
+            has_hatchling: true,
+        },
+        Transform::from_translation(nest_pos),
+    )).id();
     app.world_mut().spawn((
         Hatchling {
-            nest: Entity::from_bits(999),
+            nest,
             parent_bird: Entity::from_bits(999),
             alert: false,
         },
@@ -247,4 +256,55 @@ fn squirrel_hunts_again_after_reaching_undefended_nest() {
         }
     }
     panic!("Squirrel should hunt again after its first hunt, but hunted {hunts} time(s)");
+}
+
+/// In the app a hatchling is a child of its nest, which is a child of a branch, so its own
+/// Transform is only a small offset. Squirrels must judge distance by its world position.
+#[test]
+fn squirrel_detects_hatchling_parented_to_nest_on_branch() {
+    let mut app = test_app();
+    app.insert_resource(test_nav_graph());
+    app.add_systems(Update, squirrel_hatchling_detection_system);
+
+    let branch = app.world_mut().spawn(
+        Transform::from_translation(Vec3::new(0.0, -190.0, 0.0)),
+    ).id();
+    let nest = app.world_mut().spawn((
+        Nest {
+            parent_bird: Entity::from_bits(999),
+            nav_node: 4,
+            has_egg: false,
+            has_hatchling: true,
+        },
+        Transform::default(),
+        ChildOf(branch),
+    )).id();
+    app.world_mut().spawn((
+        Hatchling {
+            nest,
+            parent_bird: Entity::from_bits(999),
+            alert: false,
+        },
+        Transform::from_translation(Vec3::new(0.0, 1.5, 0.0)),
+        ChildOf(nest),
+    ));
+
+    let near_nest = app.world_mut().spawn((
+        Squirrel,
+        SquirrelState::default(),
+        Transform::from_translation(Vec3::new(30.0, -200.0, 0.0)),
+    )).id();
+    // Close to the hatchling's local offset, but far from the hatchling itself
+    let near_origin = app.world_mut().spawn((
+        Squirrel,
+        SquirrelState::default(),
+        Transform::from_translation(Vec3::ZERO),
+    )).id();
+
+    app.update();
+
+    let phase = |e| app.world().get::<SquirrelState>(e).unwrap().phase;
+    assert_eq!(phase(near_nest), SquirrelPhase::Hunting);
+    assert_eq!(phase(near_origin), SquirrelPhase::Idle);
+    assert_eq!(app.world().get::<SquirrelTarget>(near_nest).unwrap().nest_nav_node, 4);
 }

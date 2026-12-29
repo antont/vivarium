@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 use rand::Rng;
-use crate::components::{BirdNestingState, Bird, Hatchling, Squirrel, SquirrelIndex, SquirrelPhase, SquirrelState, SquirrelTarget};
+use crate::components::{BirdNestingState, Bird, Hatchling, Nest, Squirrel, SquirrelIndex, SquirrelPhase, SquirrelState, SquirrelTarget};
 use crate::config::{Config, SimScale};
 use crate::nav_graph::{NavGraph, NavNodeKind};
 
@@ -98,7 +98,9 @@ pub fn squirrel_hatchling_detection_system(
     mut commands: Commands,
     nav: Res<NavGraph>,
     mut squirrels: Query<(Entity, &Transform, &mut SquirrelState), (With<Squirrel>, Without<SquirrelTarget>)>,
-    hatchlings: Query<(Entity, &Transform, &Hatchling)>,
+    hatchlings: Query<(Entity, &Hatchling)>,
+    nests: Query<&Nest>,
+    transforms: TransformHelper,
 ) {
     for (sq_entity, sq_transform, mut state) in &mut squirrels {
         if state.phase != SquirrelPhase::Idle {
@@ -107,12 +109,15 @@ pub fn squirrel_hatchling_detection_system(
 
         // Find closest hatchling within sight range
         let mut closest: Option<(Entity, f32, usize)> = None;
-        for (h_entity, h_transform, _hatchling) in &hatchlings {
-            let dist = sq_transform.translation.distance(h_transform.translation);
+        for (h_entity, hatchling) in &hatchlings {
+            let Ok(nest) = nests.get(hatchling.nest) else { continue };
+            // Hatchlings are children of nests, so their own Transform is not a world position.
+            // Computed here because GlobalTransform is not yet set in the frame one hatches.
+            let Ok(h_transform) = transforms.compute_global_transform(h_entity) else { continue };
+            let dist = sq_transform.translation.distance(h_transform.translation());
             if dist < Config::SQUIRREL_HATCHLING_SIGHT_RANGE {
-                let nav_node = nav.nearest_node(h_transform.translation).unwrap_or(0);
                 if closest.is_none() || dist < closest.unwrap().1 {
-                    closest = Some((h_entity, dist, nav_node));
+                    closest = Some((h_entity, dist, nest.nav_node));
                 }
             }
         }
