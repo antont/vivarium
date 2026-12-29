@@ -10,7 +10,7 @@
 
 use bevy::prelude::*;
 use vivarium::components::*;
-use vivarium::config::{Colors, Config};
+use vivarium::config::{Colors, Config, SimScale};
 use vivarium::lsystem_tree::spawn_tree;
 use vivarium::nav_graph::NavGraph;
 use vivarium::orbit_camera::OrbitCamera;
@@ -36,7 +36,10 @@ fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    scale: Res<SimScale>,
 ) {
+    let half = scale.size(Config::WORLD_HALF_SIZE);
+
     // Camera
     commands.spawn((
         Camera3d::default(),
@@ -59,7 +62,7 @@ fn setup(
     ));
 
     // Ground
-    let ground_size = Config::WORLD_HALF_SIZE * 2.0;
+    let ground_size = half * 2.0;
     commands.spawn((
         Mesh3d(meshes.add(Plane3d::new(Vec3::Y, Vec2::splat(ground_size / 2.0)))),
         MeshMaterial3d(materials.add(StandardMaterial {
@@ -67,14 +70,14 @@ fn setup(
             perceptual_roughness: 1.0,
             ..default()
         })),
-        Transform::from_translation(Vec3::new(0.0, -Config::WORLD_HALF_SIZE, 0.0)),
+        Transform::from_translation(Vec3::new(0.0, -half, 0.0)),
     ));
 
     // One tree
     let mut nav_graph = NavGraph::new();
-    let ground_y = -Config::WORLD_HALF_SIZE;
+    let ground_y = -half;
     spawn_tree(&mut commands, &mut meshes, &mut materials, &mut nav_graph, Vec3::new(0.0, ground_y, 0.0), 1.0);
-    nav_graph.build_ground_nodes();
+    nav_graph.build_ground_nodes(half);
 
     // Find a branch node for the nest
     let branch_node = nav_graph.nodes.iter().enumerate()

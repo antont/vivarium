@@ -76,6 +76,8 @@ impl Plugin for VivariumPlugin {
             .insert_resource(spatial::SpatialIndex::new(Config::SPATIAL_CELL_SIZE))
             .insert_resource(wind::Wind::default())
             .insert_resource(orbit_camera::CameraMode::default())
+            // init, not insert: keep a scale the app has already set
+            .init_resource::<config::SimScale>()
             .add_message::<InsectEaten>()
             .add_systems(
                 Update,

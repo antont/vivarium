@@ -1,5 +1,9 @@
 use bevy::prelude::*;
-use vivarium::squirrel::project_to_cylinder;
+use bevy::time::TimeUpdateStrategy;
+use vivarium::components::{Squirrel, SquirrelPhase, SquirrelState};
+use vivarium::config::{Config, SimScale};
+use vivarium::nav_graph::{NavGraph, NavNodeKind};
+use vivarium::squirrel::{project_to_cylinder, squirrel_movement_system};
 
 /// The core bug: when a point is on or near the cylinder axis,
 /// the radial direction is undefined and flips randomly, causing
@@ -72,5 +76,60 @@ fn sequential_projections_should_be_smooth() {
         }
         last_pos = Some(pos);
         last_normal = Some(normal);
+    }
+}
+
+/// Ground nodes should cover the scaled world and sit at its ground height.
+#[test]
+fn ground_nodes_follow_world_size() {
+    let half = SimScale(4.0).size(Config::WORLD_HALF_SIZE);
+    let mut nav = NavGraph::new();
+    nav.build_ground_nodes(half);
+
+    assert!(nav.nodes.iter().all(|n| n.position.y == -half));
+    let max_x = nav.nodes.iter().map(|n| n.position.x).fold(f32::MIN, f32::max);
+    assert!(
+        max_x > half - Config::NAV_GROUND_SPACING,
+        "Ground nodes should reach the world edge {half}, got {max_x}"
+    );
+}
+
+/// A squirrel running on the ground should stay at the scaled ground height.
+#[test]
+fn squirrel_runs_at_scaled_ground_height() {
+    for scale in [0.25, 1.0, 4.0] {
+        let scale = SimScale(scale);
+        let ground_y = -scale.size(Config::WORLD_HALF_SIZE);
+        let start = Vec3::new(0.0, ground_y, 0.0);
+
+        let mut nav = NavGraph::new();
+        nav.add_node(start, NavNodeKind::Ground);
+        nav.add_node(start + Vec3::X * Config::NAV_GROUND_SPACING, NavNodeKind::Ground);
+        nav.add_edge(0, 1);
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_secs_f64(1.0 / 60.0),
+        ));
+        app.insert_resource(scale);
+        app.insert_resource(nav);
+        app.add_systems(Update, squirrel_movement_system);
+        let squirrel = app.world_mut().spawn((
+            Squirrel,
+            SquirrelState {
+                phase: SquirrelPhase::Moving,
+                path: vec![0, 1],
+                ..default()
+            },
+            Transform::from_translation(start),
+        )).id();
+
+        app.update();
+        app.update();
+
+        let pos = app.world().get::<Transform>(squirrel).unwrap().translation;
+        assert!(pos.x > 0.0, "Squirrel should have moved, got {pos}");
+        assert_eq!(pos.y, ground_y, "Wrong ground height at SIM_SCALE={}", scale.0);
     }
 }
