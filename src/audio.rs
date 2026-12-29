@@ -1,6 +1,7 @@
 use bevy::ecs::message::{Message, MessageReader};
 use bevy::prelude::*;
-use bevy_audio::{AudioPlayer, AudioSource, PlaybackMode, PlaybackSettings, SpatialListener};
+use bevy_audio::{AudioPlayer, AudioSource, PlaybackMode, PlaybackSettings, SpatialListener, SpatialScale};
+use crate::config::{Config, SimScale};
 
 const SAMPLE_RATE: u32 = 44100;
 
@@ -124,15 +125,11 @@ impl Plugin for VivariumAudioPlugin {
             .add_message::<BirdDiveEvent>()
             .add_message::<SquirrelAlertEvent>()
             .add_systems(Startup, init_audio)
-            .add_systems(Update, play_audio_events);
+            .add_systems(Update, (attach_listener, play_audio_events));
     }
 }
 
-fn init_audio(
-    mut commands: Commands,
-    mut assets: ResMut<Assets<AudioSource>>,
-    camera_query: Query<Entity, With<Camera3d>>,
-) {
+fn init_audio(mut commands: Commands, mut assets: ResMut<Assets<AudioSource>>) {
     let bird_call_wav = generate_bird_call();
     let bird_call_handle = assets.add(AudioSource {
         bytes: bird_call_wav.into(),
@@ -147,18 +144,26 @@ fn init_audio(
         bird_call: bird_call_handle,
         squirrel_chitter: squirrel_chitter_handle,
     });
+}
 
-    if let Ok(camera_entity) = camera_query.single() {
-        commands
-            .entity(camera_entity)
-            .insert(SpatialListener::default());
+/// Hear from the camera. Runs every frame because the camera may be spawned after startup.
+fn attach_listener(
+    mut commands: Commands,
+    cameras: Query<Entity, With<Camera3d>>,
+    listeners: Query<(), With<SpatialListener>>,
+) {
+    if listeners.is_empty() && let Some(camera) = cameras.iter().next() {
+        commands.entity(camera).insert(SpatialListener::default());
     }
 }
 
-fn spatial_once_settings() -> PlaybackSettings {
+/// Volume falls with the square of the distance, starting at 1 unit. Scaling by the world size
+/// gives full volume within half a world width instead.
+fn spatial_once_settings(world_half: f32) -> PlaybackSettings {
     PlaybackSettings {
         mode: PlaybackMode::Despawn,
         spatial: true,
+        spatial_scale: Some(SpatialScale::new(1.0 / world_half)),
         ..PlaybackSettings::ONCE
     }
 }
@@ -168,13 +173,15 @@ fn play_audio_events(
     mut bird_dives: MessageReader<BirdDiveEvent>,
     mut squirrel_alerts: MessageReader<SquirrelAlertEvent>,
     audio_assets: Res<AudioAssets>,
+    scale: Res<SimScale>,
     mut commands: Commands,
 ) {
+    let settings = spatial_once_settings(scale.size(Config::WORLD_HALF_SIZE));
     for event in bird_calls.read() {
         commands.spawn((
             Transform::from_translation(event.position),
             AudioPlayer::new(audio_assets.bird_call.clone()),
-            spatial_once_settings(),
+            settings,
         ));
     }
 
@@ -182,7 +189,7 @@ fn play_audio_events(
         commands.spawn((
             Transform::from_translation(event.position),
             AudioPlayer::new(audio_assets.bird_call.clone()),
-            spatial_once_settings(),
+            settings,
         ));
     }
 
@@ -190,7 +197,7 @@ fn play_audio_events(
         commands.spawn((
             Transform::from_translation(event.position),
             AudioPlayer::new(audio_assets.squirrel_chitter.clone()),
-            spatial_once_settings(),
+            settings,
         ));
     }
 }
