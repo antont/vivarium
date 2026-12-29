@@ -45,16 +45,17 @@ fn generate_bird_call() -> Vec<u8> {
     let duration = 0.15;
     let num_samples = (duration * SAMPLE_RATE as f32) as usize;
     let mut samples = Vec::with_capacity(num_samples);
+    let mut phase = 0.0_f32;
 
     for i in 0..num_samples {
-        let t = i as f32 / SAMPLE_RATE as f32;
         let progress = i as f32 / num_samples as f32;
 
+        // Sweep from 2000 to 800 Hz. The phase is summed per sample: `freq * t` would sweep
+        // much lower, because `freq` itself changes with time.
         let freq = 2000.0 * (1.0 - progress * 0.6);
-        let mod_freq = freq * 1.5;
+        phase += std::f32::consts::TAU * freq / SAMPLE_RATE as f32;
         let mod_index = 2.0;
-        let instantaneous_phase = freq * t + mod_index * (mod_freq * t).sin();
-        let value = instantaneous_phase.sin();
+        let value = (phase + mod_index * (phase * 1.5).sin()).sin();
 
         let envelope = if progress < 0.05 {
             progress / 0.05

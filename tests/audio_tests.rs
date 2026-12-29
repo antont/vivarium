@@ -2,7 +2,7 @@ use bevy::audio::{PlaybackSettings, SpatialListener};
 use bevy::input::InputPlugin;
 use bevy::prelude::*;
 use vivarium::VivariumPlugin;
-use vivarium::audio::BirdCallEvent;
+use vivarium::audio::{AudioAssets, BirdCallEvent};
 use vivarium::config::{Config, SimScale};
 use vivarium::nav_graph::NavGraph;
 use vivarium::orbit_camera::OrbitCamera;
@@ -59,4 +59,42 @@ fn camera_becomes_listener_whenever_it_is_spawned() {
     app.update();
 
     assert!(app.world().get::<SpatialListener>(camera).is_some());
+}
+
+/// Share of a 16-bit mono WAV's energy that lies below `cutoff` Hz.
+fn energy_share_below(wav: &[u8], cutoff: f32) -> f32 {
+    let samples: Vec<f32> = wav[44..]
+        .chunks_exact(2)
+        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32767.0)
+        .collect();
+    let n = samples.len() as f32;
+    let total: f32 = samples.iter().map(|s| s * s).sum();
+    let bins = (cutoff * n / 44100.0) as usize;
+    let low: f32 = (1..=bins)
+        .map(|k| {
+            let (mut re, mut im) = (0.0, 0.0);
+            for (i, s) in samples.iter().enumerate() {
+                let angle = std::f32::consts::TAU * k as f32 * i as f32 / n;
+                re += s * angle.cos();
+                im += s * angle.sin();
+            }
+            2.0 * (re * re + im * im) / n
+        })
+        .sum();
+    low / total
+}
+
+#[test]
+fn animal_sounds_do_not_rumble() {
+    let mut app = headless_app();
+    app.update();
+    let handles = app.world().resource::<AudioAssets>();
+    let sounds = app.world().resource::<Assets<AudioSource>>();
+    for (name, handle) in [
+        ("bird call", &handles.bird_call),
+        ("squirrel chitter", &handles.squirrel_chitter),
+    ] {
+        let share = energy_share_below(&sounds.get(handle).unwrap().bytes, 400.0);
+        assert!(share < 0.05, "{:.0}% of the {name} is below 400 Hz", share * 100.0);
+    }
 }
