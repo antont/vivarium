@@ -11,9 +11,12 @@ wasm-bindgen = "0.2"
 
 [dependencies.bevy]
 version = "0.19.1"
-features = ["webgl2"]
+features = ["webgl2", "wav"]
 
 [dependencies.bevy_asset]
+version = "0.19.1"
+
+[dependencies.bevy_audio]
 version = "0.19.1"
 
 [dependencies.bevy_mesh]

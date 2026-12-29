@@ -1,5 +1,7 @@
+use bevy::ecs::message::MessageWriter;
 use bevy::prelude::*;
 use rand::Rng;
+use crate::audio::SquirrelAlertEvent;
 use crate::components::{BirdNestingState, Bird, Hatchling, Nest, Squirrel, SquirrelIndex, SquirrelPhase, SquirrelState, SquirrelTarget};
 use crate::config::{Config, SimScale};
 use crate::nav_graph::{NavGraph, NavNodeKind};
@@ -144,6 +146,7 @@ pub fn squirrel_hatchling_detection_system(
 pub fn squirrel_flee_system(
     mut commands: Commands,
     nav: Res<NavGraph>,
+    mut squirrel_alerts: MessageWriter<SquirrelAlertEvent>,
     birds: Query<(&Transform, &BirdNestingState), With<Bird>>,
     mut squirrels: Query<(Entity, &Transform, &mut SquirrelState, &SquirrelTarget), With<Squirrel>>,
 ) {
@@ -181,6 +184,7 @@ pub fn squirrel_flee_system(
                         state.path_index = 0;
                         state.progress = 0.0;
                         state.phase = SquirrelPhase::Fleeing;
+                        squirrel_alerts.write(SquirrelAlertEvent { position: sq_transform.translation });
                     }
                 }
             }

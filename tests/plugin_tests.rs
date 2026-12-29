@@ -10,6 +10,7 @@ fn headless_app() -> App {
     app.add_plugins((MinimalPlugins, AssetPlugin::default(), InputPlugin));
     app.init_asset::<Mesh>();
     app.init_asset::<StandardMaterial>();
+    app.init_asset::<AudioSource>();
     app.insert_resource(NavGraph::new());
     app
 }

@@ -1,3 +1,4 @@
+pub mod audio;
 pub mod bird_mesh;
 pub mod components;
 pub mod config;
@@ -72,7 +73,8 @@ fn init_shared_meshes(
 
 impl Plugin for VivariumPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, init_shared_meshes)
+        app.add_plugins(audio::VivariumAudioPlugin)
+            .add_systems(Startup, init_shared_meshes)
             .insert_resource(spatial::SpatialIndex::new(Config::SPATIAL_CELL_SIZE))
             .insert_resource(wind::Wind::default())
             .insert_resource(orbit_camera::CameraMode::default())

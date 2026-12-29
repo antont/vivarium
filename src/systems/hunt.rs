@@ -1,3 +1,5 @@
+use bevy::ecs::message::MessageWriter;
+use crate::audio::{BirdCallEvent, BirdDiveEvent};
 use crate::components::{
     Bird, BirdLifecycle, BirdNestingState, HuntPhase, HuntState, Insect, Predator, Velocity, Wander,
 };
@@ -11,6 +13,8 @@ pub fn hunt_system(
     time: Res<Time>,
     wind: Res<Wind>,
     spatial: Res<SpatialIndex>,
+    mut bird_calls: MessageWriter<BirdCallEvent>,
+    mut bird_dives: MessageWriter<BirdDiveEvent>,
     mut birds: Query<
         (
             &Transform,
@@ -68,6 +72,7 @@ pub fn hunt_system(
                     hunt.phase = HuntPhase::Circling;
                     hunt.timer = 0.0;
                     hunt.target_pos = target_pos;
+                    bird_calls.write(BirdCallEvent { position: bird_pos });
                 } else {
                     // Wander: gentle random rotation
                     let random_axis = Vec3::new(
@@ -123,6 +128,7 @@ pub fn hunt_system(
                 // Transition to diving after circle duration
                 if hunt.timer >= Config::HUNT_CIRCLE_DURATION {
                     hunt.phase = HuntPhase::Diving;
+                    bird_dives.write(BirdDiveEvent { position: bird_pos });
                 }
             }
 
